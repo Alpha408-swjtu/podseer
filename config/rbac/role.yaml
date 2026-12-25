@@ -1,0 +1,32 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: manager-role
+rules:
+- apiGroups:
+  - triage.podseer.dev
+  resources:
+  - poddiagnoses
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - triage.podseer.dev
+  resources:
+  - poddiagnoses/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - triage.podseer.dev
+  resources:
+  - poddiagnoses/status
+  verbs:
+  - get
+  - patch
+  - update
