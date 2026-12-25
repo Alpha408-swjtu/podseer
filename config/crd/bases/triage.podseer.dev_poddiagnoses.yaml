@@ -11,13 +11,25 @@ spec:
     kind: PodDiagnosis
     listKind: PodDiagnosisList
     plural: poddiagnoses
+    shortNames:
+    - pd
     singular: poddiagnosis
   scope: Namespaced
   versions:
-  - name: v1alpha1
+  - additionalPrinterColumns:
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .spec.podName
+      name: Pod
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: PodDiagnosis is the Schema for the poddiagnoses API
+        description: PodDiagnosis 是 poddiagnoses API 的 Schema。
         properties:
           apiVersion:
             description: |-
@@ -37,27 +49,44 @@ spec:
           metadata:
             type: object
           spec:
-            description: spec defines the desired state of PodDiagnosis
+            description: spec 定义 PodDiagnosis 的期望状态。
             properties:
-              foo:
-                description: foo is an example field of PodDiagnosis. Edit poddiagnosis_types.go
-                  to remove/update
+              containerName:
+                description: ContainerName 只检查指定的一个容器；为空时检查所有容器。
                 type: string
+              includeLogs:
+                default: false
+                description: IncludeLogs 显式开启后才会读取容器日志。
+                type: boolean
+              podName:
+                description: PodName 是同一 namespace 中目标 Pod 的名称。
+                minLength: 1
+                type: string
+              reason:
+                description: Reason 是调用方提供的可选触发原因。
+                type: string
+              ttlSecondsAfterFinished:
+                default: 86400
+                description: TTLSecondsAfterFinished 是进入终态后清理前的等待时间。
+                format: int32
+                minimum: 0
+                type: integer
+            required:
+            - podName
             type: object
           status:
-            description: status defines the observed state of PodDiagnosis
+            description: status 定义 PodDiagnosis 的观测状态。
             properties:
+              attempts:
+                description: Attempts 是已调用 Analyzer 的次数。
+                format: int32
+                type: integer
+              completedAt:
+                description: CompletedAt 是进入终态的时间。
+                format: date-time
+                type: string
               conditions:
-                description: |-
-                  conditions represent the current state of the PodDiagnosis resource.
-                  Each condition has a unique type and reflects the status of a specific aspect of the resource.
-
-                  Standard condition types include:
-                  - "Available": the resource is fully functional
-                  - "Progressing": the resource is being created or updated
-                  - "Degraded": the resource failed to reach or maintain its desired state
-
-                  The status of each condition is one of True, False, or Unknown.
+                description: Conditions 表示 PodDiagnosis 当前的各项状态条件。
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -116,6 +145,109 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              diagnosis:
+                description: Diagnosis 是 Analyzer 生成的结构化诊断结果。
+                properties:
+                  confidence:
+                    description: Confidence 表示诊断结论的证据支持程度。
+                    enum:
+                    - high
+                    - medium
+                    - low
+                    - unknown
+                    type: string
+                  evidenceRefs:
+                    description: EvidenceRefs 必须引用已存在的 evidence[].id。
+                    items:
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
+                  likelyCause:
+                    description: LikelyCause 是最可能的原因。
+                    type: string
+                  suggestions:
+                    description: Suggestions 是可选的下步排查建议。
+                    items:
+                      description: |-
+                        Suggestion 是建议的后续排查步骤。
+                        仅供建议，Operator 不会自动执行。
+                      properties:
+                        command:
+                          description: Command 是可选的 kubectl 建议命令，绝不会被自动执行。
+                          type: string
+                        description:
+                          description: Description 说明要检查什么。
+                          type: string
+                      required:
+                      - description
+                      type: object
+                    type: array
+                  summary:
+                    description: Summary 是简短结论。
+                    type: string
+                required:
+                - confidence
+                - evidenceRefs
+                - likelyCause
+                - summary
+                type: object
+              evidence:
+                description: Evidence 是本次诊断采集的、受限且已脱敏的证据。
+                items:
+                  description: Evidence 是一条有大小限制、可被引用的排障证据。
+                  properties:
+                    container:
+                      description: Container 是这条证据对应的容器，不适用时为空。
+                      type: string
+                    id:
+                      description: ID 是 diagnosis.evidenceRefs 引用的稳定标识，例如 "E1"。
+                      type: string
+                    message:
+                      description: Message 是（已脱敏的）证据内容。
+                      type: string
+                    observedAt:
+                      description: ObservedAt 是采集这条证据的时间。
+                      format: date-time
+                      type: string
+                    source:
+                      description: Source 表示这条证据的来源。
+                      enum:
+                      - pod-status
+                      - event
+                      - container-log
+                      type: string
+                  required:
+                  - id
+                  - message
+                  - observedAt
+                  - source
+                  type: object
+                type: array
+              failureSignature:
+                description: FailureSignature 是用于去重的稳定故障特征。
+                type: string
+              model:
+                description: Model 是 Analyzer 使用的模型名称。
+                type: string
+              observedPodUID:
+                description: ObservedPodUID 把本次诊断绑定到实际检查过的 Pod UID。
+                type: string
+              phase:
+                description: Phase 是当前生命周期阶段。
+                enum:
+                - Pending
+                - Collecting
+                - Analyzing
+                - Succeeded
+                - Failed
+                type: string
+              provider:
+                description: Provider 是 Analyzer 提供方名称，不包含任何凭据。
+                type: string
+              startedAt:
+                description: StartedAt 是开始处理诊断的时间。
+                format: date-time
+                type: string
             type: object
         required:
         - spec
